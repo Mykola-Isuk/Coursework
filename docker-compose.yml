@@ -1,0 +1,55 @@
+version: '3.9'
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: crm_postgres
+    environment:
+      POSTGRES_USER: crm_admin
+      POSTGRES_PASSWORD: crm_secret_password
+      POSTGRES_DB: multitenant_crm
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/01_init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U crm_admin -d multitenant_crm"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build: ./backend
+    container_name: crm_backend
+    environment:
+      DATABASE_URL: postgresql+asyncpg://crm_admin:crm_secret_password@db:5432/multitenant_crm
+      SYNC_DATABASE_URL: postgresql://crm_admin:crm_secret_password@db:5432/multitenant_crm
+      JWT_SECRET: super-secret-jwt-key-zhytomyr-polytechnic-2026
+      LIQPAY_PUBLIC_KEY: sandbox_i00000000
+      LIQPAY_PRIVATE_KEY: sandbox_private_key
+      WAYFORPAY_MERCHANT: test_merch_n1
+      WAYFORPAY_SECRET: flk3409refn54t54t*FNJRET
+      HOT_FIELD_READ_THRESHOLD: "50"
+      COLD_FIELD_DAYS_THRESHOLD: "14"
+      MAX_PHYSICAL_COLUMNS_PER_TENANT: "15"
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./backend:/app
+
+  frontend:
+    build: ./frontend
+    container_name: crm_frontend
+    ports:
+      - "5173:5173"
+    environment:
+      VITE_API_URL: http://localhost:8000/api/v1
+    depends_on:
+      - backend
+
+volumes:
+  pgdata:
